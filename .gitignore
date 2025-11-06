@@ -1,0 +1,30 @@
+# Binaries
+*.exe
+*.out
+*.bin
+
+# Build artifacts
+*.log
+*.tmp
+
+# Database files
+*.db
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Go-specific
+/vendor/
+/bin/
+/dist/
+*.test
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+
+# Local notes or TODOs (optional)
+TODO
