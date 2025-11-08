@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"flag"
 	"fmt"
 	"log"
@@ -15,84 +14,61 @@ var deletePasswordFlag = flag.Bool("delete", false, "Delete password for the ser
 var updatePasswordFlag = flag.Bool("update", false, "Update password for the service")
 var newPasswordForUpdateFlag = flag.String("newpass", "", "Specify new password manually; if empty, one is generated")
 
-func ParseFlags(db *sql.DB) {
+func ParseFlags(manager *PasswordManager) {
 	flag.Parse()
 
-	// --- validation ---
+	// required service name
 	if *serviceNameFlag == "" {
 		fmt.Println("Error: you must specify -service <name>.")
 		flag.Usage()
 		os.Exit(1)
 	}
 
-	// Count how many operation flags were set
-	opCount := 0
-	if *makeNewPasswordFlag {
-		opCount++
-	}
-	if *getPasswordFlag {
-		opCount++
-	}
-	if *deletePasswordFlag {
-		opCount++
-	}
-	if *updatePasswordFlag {
-		opCount++
+	// validate exactly one operation
+	ops := []bool{
+		*makeNewPasswordFlag,
+		*getPasswordFlag,
+		*deletePasswordFlag,
+		*updatePasswordFlag,
 	}
 
-	if opCount == 0 {
-		fmt.Println("Error: you must choose one operation flag (-new, -get, -delete, -update).")
-		flag.Usage()
-		os.Exit(1)
+	count := 0
+	for _, v := range ops {
+		if v {
+			count++
+		}
 	}
-	if opCount > 1 {
-		fmt.Println("Error: only one operation flag can be used at a time.")
+
+	if count != 1 {
+		fmt.Println("Error: you must specify exactly ONE of -new, -get, -delete, -update.")
 		flag.Usage()
 		os.Exit(1)
 	}
 
-	// --- main logic ---
 	switch {
 	case *makeNewPasswordFlag:
-		newPassword := GeneratePassword()
-		SetClipboardContent(newPassword)
-		InsertPassword(*serviceNameFlag, newPassword, db)
+		password := manager.MakeNewPassword(*serviceNameFlag)
+		SetClipboardContent(password)
 		fmt.Printf("New password for %s generated and copied to clipboard.\n", *serviceNameFlag)
 
 	case *getPasswordFlag:
-		password, err := GetPassword(*serviceNameFlag, db)
-		if err != nil {
-			log.Fatal("Error:", err)
-		}
-
-		if password == "" {
-			return
-		}
+		password := manager.GetPassword(*serviceNameFlag)
 		SetClipboardContent(password)
 		fmt.Printf("Password for %s copied to clipboard!\n", *serviceNameFlag)
 
 	case *deletePasswordFlag:
-		if err := DeletePassword(db, *serviceNameFlag); err != nil {
-			log.Fatal("Error:", err)
-		}
+		manager.DeletePassword(*serviceNameFlag)
 		fmt.Printf("Password entry for %s deleted.\n", *serviceNameFlag)
 
 	case *updatePasswordFlag:
-		var newPass string
-		if *newPasswordForUpdateFlag == "" {
-			newPass = GeneratePassword()
-		} else {
-			newPass = *newPasswordForUpdateFlag
-		}
-		UpdatePassword(db, *serviceNameFlag, newPass)
-		SetClipboardContent(newPass)
+		password := manager.UpdatePassword(*serviceNameFlag, *newPasswordForUpdateFlag)
+		SetClipboardContent(password)
 		fmt.Printf("Password for %s updated and copied to clipboard.\n", *serviceNameFlag)
 	}
 }
-
 func main() {
-	_, err := os.Stat("./passwords.db")
-	dbExists := !os.IsNotExist(err)
+	_, error := os.Stat("./passwords.db")
+	dbExists := !os.IsNotExist(error)
 
 	db, err := CreateDatabase()
 	if err != nil {
@@ -104,5 +80,7 @@ func main() {
 		fmt.Println("Database created successfully.")
 	}
 
-	ParseFlags(db)
+	manager := &PasswordManager{db: db}
+
+	ParseFlags(manager)
 }
