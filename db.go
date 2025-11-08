@@ -8,7 +8,11 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-func CreateDatabase() (*sql.DB, error) {
+type Db struct {
+	conn *sql.DB
+}
+
+func CreateDatabase() (*Db, error) {
 	database, err := sql.Open("sqlite3", "./passwords.db")
 	if err != nil {
 		log.Fatal(err)
@@ -19,14 +23,17 @@ func CreateDatabase() (*sql.DB, error) {
 		log.Fatal(err)
 	}
 
-	statement.Exec()
+	_, err = statement.Exec()
+	if err != nil {
+		return nil, err
+	}
 
-	return database, nil
+	return &Db{conn: database}, nil
 
 }
 
-func InsertPassword(service_name string, password string, database *sql.DB) error {
-	_, err := database.Exec("INSERT INTO passwords(service_name, password) VALUES(?, ?)", service_name, password)
+func (db *Db) InsertPassword(service_name string, password string) error {
+	_, err := db.conn.Exec("INSERT INTO passwords(service_name, password) VALUES(?, ?)", service_name, password)
 	if err != nil {
 		log.Fatal("Err: ", err)
 	}
@@ -35,9 +42,9 @@ func InsertPassword(service_name string, password string, database *sql.DB) erro
 
 }
 
-func GetPassword(service_name string, database *sql.DB) (string, error) {
+func (db *Db) GetPassword(service_name string) (string, error) {
 	var password string
-	err := database.QueryRow("SELECT password FROM passwords WHERE service_name = ?", service_name).Scan(&password)
+	err := db.conn.QueryRow("SELECT password FROM passwords WHERE service_name = ?", service_name).Scan(&password)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			fmt.Println("No password found for service:", service_name)
@@ -48,8 +55,8 @@ func GetPassword(service_name string, database *sql.DB) (string, error) {
 	return password, nil
 }
 
-func DeletePassword(database *sql.DB, service_name string) error {
-	_, err := database.Exec("DELETE FROM passwords WHERE service_name = ?", service_name)
+func (db *Db) DeletePassword(service_name string) error {
+	_, err := db.conn.Exec("DELETE FROM passwords WHERE service_name = ?", service_name)
 	if err != nil {
 		fmt.Println("Error deleting an object, is the service_name correct? ", err)
 	}
@@ -58,8 +65,8 @@ func DeletePassword(database *sql.DB, service_name string) error {
 	return nil
 }
 
-func UpdatePassword(database *sql.DB, service_name string, new_password string) error {
-	_, err := database.Exec("UPDATE passwords SET password = ? WHERE service_name = ?", new_password, service_name)
+func (db *Db) UpdatePassword(service_name string, new_password string) error {
+	_, err := db.conn.Exec("UPDATE passwords SET password = ? WHERE service_name = ?", new_password, service_name)
 	if err != nil {
 		fmt.Println("Failed to update password for service:", service_name, "Error:", err)
 		return err
@@ -67,4 +74,8 @@ func UpdatePassword(database *sql.DB, service_name string, new_password string) 
 
 	fmt.Println("Password updated successfully for service:", service_name)
 	return nil
+}
+
+func (db *Db) Close() {
+	db.conn.Close()
 }
